@@ -1,6 +1,6 @@
 ---
 name: agent-spec-first
-description: Build complex new projects with coding agents the spec-first way — interview the user to a detailed spec, prototype core flows as interactive HTML mockups, then build piece by piece. Use when starting a complex new project, a large feature, or when a one-shot build keeps going sideways and needs a restart with what was learned.
+description: Spec-first workflow for complex or ambiguous software builds — clarify requirements via structured interview into a spec file, validate core flows with throwaway prototypes before coding, build in small verifiable vertical slices, and restart cleanly when a build drifts. Use when starting a complex greenfield app, designing a large ambiguous feature, or restarting a derailed one-shot implementation. Do not use for small, well-defined tasks, routine bug fixes, or single-purpose scripts.
 ---
 
 # Agent Spec-First
@@ -19,51 +19,67 @@ Skip it for small, well-defined tasks. A bug fix or a script does not need a spe
 
 ### 1. Interview to a spec
 
-Do not start coding. First, interview the user until a detailed spec exists.
+Do not start coding yet. If this is a feature in an existing codebase, inspect the relevant code and conventions first so you only ask about decisions the repo does not already answer.
 
-- Ask about the core flows: who does what, in what order, and what happens when it goes wrong.
-- Ask what is explicitly out of scope. Naming non-goals early prevents the build from wandering.
-- Ask how success will be checked: what will the user click, run, or read to say "this works"?
-- Surface the decisions the user has not made yet (data model, auth, storage, naming) and get an answer or an explicit "you decide" for each.
-- Write the result down as a spec file in the repo (for example `SPEC.md`) and have the user confirm it before building.
+Interview the user in short, focused rounds (2–4 questions per turn, proposing sensible defaults where possible):
+
+- Core flows: who does what, in what order, and key failure/edge cases.
+- Explicit non-goals: what is out of scope for v1. Naming non-goals early prevents the build from wandering.
+- Verification criteria: what the user will click, run, or inspect to call it done.
+- Open decisions: data model, auth, storage, integrations — get an answer or an explicit "you decide" for each.
 
 Example: the user says "build me a habit tracker app." Do not scaffold. Ask: single user or accounts? Streaks computed how, and what breaks one? Reminders, and through what channel? Where does data live? What does the home screen show first? Ten minutes of this saves a rewrite.
 
-### 2. Mock up the core flows in interactive HTML
+**Exit criterion:** stop interviewing once core flows, non-goals, verification criteria, and all blocking decisions are settled (or delegated). Write the result to `SPEC.md` (covering Goals, Non-goals, Core Flows & Edge Cases, Key Decisions, and Acceptance Checks) and get explicit user confirmation before moving to Step 2.
 
-Before real implementation, build throwaway interactive HTML mockups that cover the core flows and the design.
+### 2. Prototype the core flows before real code
 
-- One self-contained HTML file per flow, or one file with switchable screens. Fake data, real clicks.
-- The point is feel: layout, wording, step order, what is prominent and what is buried.
-- Iterate with the user until it feels right. Changing a mockup is minutes; changing the built thing is hours.
-- Keep the approved mockups in the repo. They become the visual spec for the build.
+For anything with a UI, build throwaway, zero-build interactive HTML mockups (plain HTML/CSS/JS, no bundler or install step) under a dedicated folder such as `docs/mockups/`.
+
+- One self-contained HTML file per flow, or one file with switchable screens. Fake data, real clicks, including key empty and error states.
+- Focus on layout, wording, step order, and visual hierarchy — not production styling or backend logic.
+- Tell the user the exact file path to open, iterate until they explicitly approve the flows, and keep the approved files in `docs/mockups/` as reference only (not production source). Changing a mockup is minutes; changing the built thing is hours.
+
+**No-UI projects (CLI, API, library, pipeline):** skip HTML mockups and prototype the contract instead — sample CLI transcripts, request/response payloads, or a tiny runnable stub the user can react to before full implementation.
 
 ### 3. Break the work down and build piece by piece
 
-With the spec and mockups as context, split the build into small, independently checkable pieces.
+Before writing code, propose a short ordered build plan (typically 3–8 vertical slices) in dependency order, naming what each slice delivers and how it will be verified. Start once the user agrees on the plan.
 
-- Each piece should end in something the user can see or run: a screen that renders, an endpoint that answers, a flow that completes end to end with fake data before real data.
-- Build in dependency order, and show each piece as it lands instead of disappearing until everything is done.
-- Keep the spec and mockups in context for every piece, so the pieces add up to the same product.
+- **Slice granularity:** each slice must deliver one end-to-end, observable capability (a rendered screen with fake data, a working endpoint, a passing CLI subcommand) — not an isolated horizontal layer like "all schemas" or "all utils."
+- **Per-slice checkpoint:** implement the slice, verify it yourself (run tests, build, or exercise the flow), then show the user what landed and how to check it. Pause for user confirmation after foundational or high-risk slices, or whenever reality forces a spec change.
+- Re-read the relevant sections of `SPEC.md` and the mockups before each slice so pieces stay aligned.
 
 ### 4. Iterate as needed
 
-Expect the spec to be wrong in places. When reality disagrees with the spec, update the spec first, then the code — otherwise the next piece gets built against stale intent.
+Expect the spec to be wrong in places. When reality disagrees with the spec, update the spec first, then the code — otherwise the next slice gets built against stale intent.
 
-### 5. If it diverges too far, throw it out and restart
+### 5. Restart cleanly when the build diverges too far
 
-If the build has drifted so far from what is actually wanted that patching costs more than restarting, say so plainly and restart — carrying over the spec, the mockups, and everything learned, not the code. A restart with new information is progress, not failure. What to avoid is the slow patch spiral on a foundation nobody believes in anymore.
+Propose a restart when you hit clear structural drift — for example:
 
-## Subagents and swarms
+- A core assumption (data model, state flow, or architecture) proved wrong and changes ripple across most files.
+- Two or more patch rounds in a row still fail to converge or keep breaking earlier pieces.
+- The user indicates the overall direction or UX no longer matches what they want.
 
-Using subagents or swarms to break down a single task is not very useful — the main thread can decompose its own work, and coordination overhead eats the gain.
+Never delete or overwrite existing code unprompted. State plainly why restarting beats patching and ask the user to confirm. Once confirmed:
 
-Where separate threads do help is splitting off independent lines of work. For example: one planning session holds the spec, then spins off two child sessions to implement two independent characters, screens, or modules in parallel, each against the same spec and mockups. Parallelism across independent pieces, not decomposition of one piece.
+1. Preserve the old attempt safely (commit it or leave it on a separate branch, or start in a fresh branch/directory).
+2. Update `SPEC.md` (and mockups if needed) with what was learned so the same mistakes are not repeated.
+3. Restart from Step 3 using the updated spec and mockups, not the discarded code.
+
+A restart with new information is progress, not failure. What to avoid is the slow patch spiral on a foundation nobody believes in anymore.
+
+## Subagents and parallel work
+
+Do not use subagents to decompose a single tightly coupled task — the main thread can plan its own work, and coordination overhead outweighs the benefit.
+
+Use parallel subagents only for genuinely independent slices with clear interface contracts and non-overlapping file ownership (or isolated git worktrees/branches) — for example, implementing two independent screens or modules against the same approved `SPEC.md` and mockups, then integrating in the main thread.
 
 ## Rules of thumb
 
-- No code before the spec interview is done and confirmed.
-- No real implementation before the core flows exist as clickable mockups the user has reacted to.
-- Small pieces, each shown working. Never one giant silent build.
+- No code before the spec interview is done and the spec is confirmed.
+- No real implementation before core flows are prototyped (clickable HTML for UI work; concrete contract examples for non-UI work) and explicitly approved by the user.
+- Small vertical slices, each verified and shown working. Never one giant silent build.
 - The spec is a living file. Divergence updates the spec, then the code.
-- Restarting is a legitimate move. Patching a diverged build forever is not.
+- Restarting is a legitimate move — proposed with reasons, confirmed by the user, old code preserved. Patching a diverged build forever is not.
